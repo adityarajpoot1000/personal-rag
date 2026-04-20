@@ -1,0 +1,35 @@
+# Virtual environment
+rag_env/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# Secrets — never commit
+.api_keys
+
+# Data — too large, user-specific
+data/
+
+# Logs
+*.log
+/tmp/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Qdrant local storage
+qdrant_storage/
+storage/
+snapshots/
+.qdrant-initialized
+
+# Misc
+.env
+PROJECT.md
+project.md

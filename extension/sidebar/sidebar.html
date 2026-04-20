@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Personal RAG</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f0f;
+      --surface: #1a1a1a;
+      --surface2: #242424;
+      --border: #2e2e2e;
+      --accent: #7c6ff7;
+      --accent-dim: #3d3870;
+      --text: #e8e8e8;
+      --text-dim: #888;
+      --green: #4caf7d;
+      --red: #e05252;
+      --tab-h: 44px;
+      --status-h: 36px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 15px;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Tab bar ───────────────────────────────────────────── */
+    #tabs {
+      display: flex;
+      height: var(--tab-h);
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .tab {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      color: var(--text-dim);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.3px;
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s, border-color 0.15s;
+      user-select: none;
+    }
+
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    .tab svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+    /* ── Pages ─────────────────────────────────────────────── */
+    #pages {
+      flex: 1;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .page {
+      position: absolute;
+      inset: 0;
+      overflow-y: auto;
+      padding: 14px;
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .page.active { display: flex; }
+
+    /* ── Status bar ─────────────────────────────────────────── */
+    #statusbar {
+      height: var(--status-h);
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    #status-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      flex-shrink: 0;
+    }
+    #status-dot.ok  { background: var(--green); }
+    #status-dot.err { background: var(--red); }
+
+    #status-text { color: var(--text-dim); font-size: 15px; flex: 1; }
+    #status-chunks { color: var(--accent); font-size: 15px; font-weight: 600; }
+
+    /* ── Common components ──────────────────────────────────── */
+    .section-title {
+      font-size: 15px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-dim);
+      margin-bottom: 4px;
+    }
+
+    input[type="text"], input[type="password"], textarea, select {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 8px 10px;
+      font-size: 15px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    input[type="text"]:focus,
+    input[type="password"]:focus,
+    textarea:focus { border-color: var(--accent); }
+
+    textarea { resize: vertical; min-height: 100px; line-height: 1.5; }
+
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.85; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    button.secondary {
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: calc(var(--status-h) + 8px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-size: 14px;
+      color: var(--text);
+      white-space: nowrap;
+      z-index: 999;
+      opacity: 0;
+      transition: opacity 0.2s;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; }
+    .toast.ok  { border-color: var(--green); color: var(--green); }
+    .toast.err { border-color: var(--red);   color: var(--red); }
+
+    /* ── Search tab ─────────────────────────────────────────── */
+    #search-form { display: flex; gap: 8px; }
+    #search-form input { flex: 1; }
+    #search-form button { flex-shrink: 0; }
+
+    /* ── Progress steps ─────────────────────────────────────── */
+    #search-progress {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 4px 0;
+    }
+
+    .progress-step {
+      font-size: 14px;
+      color: var(--text-dim);
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      position: relative;
+      transition: color 0.2s;
+    }
+
+    .progress-step.active {
+      color: var(--text);
+      border-color: var(--accent);
+    }
+
+    .progress-step.active::before {
+      content: "";
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      border: 2px solid var(--accent);
+      border-top-color: transparent;
+      animation: spin 0.7s linear infinite;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+
+    .progress-step.done {
+      color: var(--green);
+      border-color: transparent;
+      background: transparent;
+    }
+
+    .progress-step.done::before {
+      content: "✓ ";
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ── Search history ─────────────────────────────────────── */
+    #search-history-panel {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    #search-history-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    #search-history-header span {
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-dim);
+    }
+
+    #search-history-header .sh-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    #clear-search-history {
+      background: none;
+      border: none;
+      font-size: 14px;
+      color: var(--text-dim);
+      padding: 0;
+      cursor: pointer;
+    }
+    #clear-search-history:hover { color: var(--red); }
+
+    #search-history-toggle { font-size: 14px; color: var(--text-dim); }
+
+    #search-history-list { display: flex; flex-direction: column; }
+
+    .sh-item {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      transition: background 0.1s;
+    }
+    .sh-item:last-child { border-bottom: none; }
+    .sh-item:hover { background: var(--surface); }
+
+    .sh-query {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sh-summary {
+      font-size: 15px;
+      color: var(--text-dim);
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .sh-meta {
+      font-size: 14px;
+      color: var(--accent);
+    }
+
+    #search-spinner {
+      text-align: center;
+      color: var(--text-dim);
+      font-size: 14px;
+      padding: 20px 0;
+      display: none;
+    }
+
+    #summary-box {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      line-height: 1.6;
+      font-size: 15px;
+      display: none;
+    }
+
+    #citations { display: none; flex-direction: column; gap: 6px; }
+
+    .citation {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+
+    .citation-num {
+      background: var(--accent-dim);
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 15px;
+      border-radius: 4px;
+      padding: 2px 6px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .citation-body { flex: 1; min-width: 0; }
+
+    .citation-title {
+      font-weight: 600;
+      font-size: 14px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 2px;
+    }
+
+    .citation-title a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    .citation-title a:hover { text-decoration: underline; }
+
+    .citation-score { font-size: 14px; color: var(--text-dim); }
+
+    .citation-preview {
+      font-size: 15px;
+      color: var(--text-dim);
+      margin-top: 4px;
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* ── Config tab ─────────────────────────────────────────── */
+    .config-group {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .config-group-title {
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-dim);
+      padding: 8px 12px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .config-row {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .config-row:last-child { border-bottom: none; }
+
+    .config-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .config-desc {
+      font-size: 15px;
+      color: var(--text-dim);
+      line-height: 1.4;
+    }
+
+    .config-input { margin-top: 2px; }
+
+    .secret-row { position: relative; }
+    .secret-row input { padding-right: 36px; }
+    .toggle-secret {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      color: var(--text-dim);
+      cursor: pointer;
+      padding: 2px;
+      font-size: 15px;
+    }
+    .toggle-secret:hover { color: var(--text); }
+
+    /* ── Prompts tab ────────────────────────────────────────── */
+    .prompt-block {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .prompt-header {
+      padding: 10px 12px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .prompt-desc {
+      font-size: 15px;
+      color: var(--text-dim);
+      padding: 8px 12px 0;
+      line-height: 1.4;
+    }
+
+    .prompt-block textarea {
+      border: none;
+      border-radius: 0;
+      background: var(--surface2);
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 13.5px;
+      padding: 10px 12px;
+      min-height: 160px;
+    }
+    .prompt-block textarea:focus { border-color: transparent; box-shadow: inset 0 0 0 1px var(--accent); }
+
+    /* ── History tab ────────────────────────────────────────── */
+    .history-item {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .history-title {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .history-title a {
+      color: var(--text);
+      text-decoration: none;
+    }
+    .history-title a:hover { color: var(--accent); }
+
+    .history-meta {
+      font-size: 14px;
+      color: var(--text-dim);
+      display: flex;
+      gap: 8px;
+    }
+
+    .badge {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 1px 5px;
+      font-size: 14px;
+      color: var(--text-dim);
+    }
+
+    #history-empty {
+      text-align: center;
+      color: var(--text-dim);
+      padding: 30px 0;
+      font-size: 14px;
+    }
+
+    /* ── Services panel ─────────────────────────────────────── */
+    .service-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .service-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      flex-shrink: 0;
+    }
+    .service-dot.ok  { background: var(--green); }
+    .service-dot.err { background: var(--red); }
+    .service-name { font-size: 14px; flex: 1; }
+    .service-port { font-size: 14px; color: var(--text-dim); }
+    .restart-btn {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text-dim);
+      font-size: 14px;
+      padding: 2px 7px;
+      cursor: pointer;
+    }
+    .restart-btn:hover { color: var(--text); border-color: var(--accent); }
+    .restart-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ── Scrollbar ──────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<!-- Tab bar -->
+<div id="tabs">
+  <div class="tab active" data-page="search">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    Search
+  </div>
+  <div class="tab" data-page="config">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/></svg>
+    Config
+  </div>
+  <div class="tab" data-page="prompts">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    Prompts
+  </div>
+  <div class="tab" data-page="history">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="10"/></svg>
+    History
+  </div>
+</div>
+
+<!-- Pages -->
+<div id="pages">
+
+  <!-- Search -->
+  <div class="page active" id="page-search">
+    <div id="search-form">
+      <input type="text" id="search-input" placeholder="Search your past conversations…" autocomplete="off">
+      <button id="search-btn">Go</button>
+      <button id="stop-btn" style="display:none;background:var(--red);">Stop</button>
+    </div>
+    <div id="search-spinner">Searching…</div>
+    <div id="search-progress" style="display:none;"></div>
+
+    <!-- Search history (shown when no active result) -->
+    <div id="search-history-panel">
+      <div id="search-history-header">
+        <span>Recent Searches</span>
+        <div class="sh-actions">
+          <button id="clear-search-history">Clear</button>
+          <span id="search-history-toggle">▲</span>
+        </div>
+      </div>
+      <div id="search-history-list"></div>
+    </div>
+
+    <div id="summary-box"></div>
+    <div id="citations"></div>
+  </div>
+
+  <!-- Config -->
+  <div class="page" id="page-config">
+    <div id="config-loading" style="color:var(--text-dim);font-size:12px;">Loading config…</div>
+    <div id="config-content" style="display:none;flex-direction:column;gap:12px;"></div>
+    <div class="btn-row" id="config-btn-row" style="display:none;">
+      <button class="secondary" id="config-reset-btn">Discard</button>
+      <button id="config-save-btn">Save Changes</button>
+    </div>
+  </div>
+
+  <!-- Prompts -->
+  <div class="page" id="page-prompts">
+    <div id="prompts-loading" style="color:var(--text-dim);font-size:12px;">Loading prompts…</div>
+    <div id="prompts-content" style="display:none;flex-direction:column;gap:14px;"></div>
+    <div class="btn-row" id="prompts-btn-row" style="display:none;">
+      <button class="secondary" id="prompts-reset-btn">Discard</button>
+      <button id="prompts-save-btn">Save Changes</button>
+    </div>
+  </div>
+
+  <!-- History -->
+  <div class="page" id="page-history">
+    <div style="display:flex;align-items:center;justify-content:space-between;">
+      <span class="section-title">Recent Ingested</span>
+      <button class="secondary" id="history-refresh-btn" style="padding:4px 10px;font-size:11px;">Refresh</button>
+    </div>
+    <div id="history-list"></div>
+    <div id="history-empty" style="display:none;">No conversations ingested yet.</div>
+  </div>
+
+</div>
+
+<!-- Services panel (collapsible) -->
+<div id="services-panel" style="display:none; background:var(--surface); border-top:1px solid var(--border); padding:10px 12px; flex-direction:column; gap:8px;">
+  <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:var(--text-dim);margin-bottom:2px;">Services</div>
+  <div id="services-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+</div>
+
+<!-- Status bar -->
+<div id="statusbar" style="cursor:pointer;" title="Click to show/hide services">
+  <div id="status-dot"></div>
+  <span id="status-text">Connecting…</span>
+  <span id="status-chunks" style="flex:1;"></span>
+  <span id="services-toggle" style="font-size:10px;color:var(--text-dim);">Services ▲</span>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="sidebar.js"></script>
+</body>
+</html>

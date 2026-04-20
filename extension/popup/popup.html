@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body { font-family: system-ui; font-size: 13px; padding: 12px; min-width: 220px; }
+    h3 { margin: 0 0 8px; font-size: 14px; }
+    #status { color: #666; }
+    #status.ok { color: #2a9d2a; }
+    #status.err { color: #c0392b; }
+    button { margin-top: 8px; padding: 4px 10px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h3>Personal RAG Collector</h3>
+  <div id="status">Checking server…</div>
+  <button id="check">Check server</button>
+  <script src="popup.js"></script>
+</body>
+</html>
